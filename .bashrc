@@ -1,6 +1,8 @@
 export LANG=ja_JP.UTF-8
 export LESSCHARSET=utf-8
 export BASH_SILENCE_DEPRECATION_WARNING=1
+# claude
+export PATH="$HOME/.local/bin:$PATH"
 # own bin and go bin
 export GOPATH=$HOME
 export PATH="$HOME/bin:$PATH:/usr/local/go/bin"
@@ -32,6 +34,11 @@ stty stop undef
 # history にコマンド実行時刻を記録する
 HISTTIMEFORMAT='[%Y-%m-%d %T] '
 
+# ターミナルで制御シーケンスが壊れたのを直す設定
+if [ -t 1 ]; then
+  printf '\e[?2004l'
+fi
+
 #########################################
 # OSごとの設定
 #########################################
@@ -60,7 +67,7 @@ linux*)
   alias la='ls -CFal'
   ;;
 esac
-. <(asdf completion bash)
+#command -v asdf >/dev/null && . <(asdf completion bash)
 # 共通
 alias mv='mv -i'
 alias rm='rm -i'
@@ -88,6 +95,46 @@ alias pc='peco'
 alias repo='cd $(ghq root)/$(ghq list | peco)'
 alias sw='git branch | peco | xargs git switch'
 alias rpsw='repo && sw'
+# git worktree
+# マージ済み（通常マージ / リモートブランチ削除済み=squash想定）の worktree を削除
+wt-clean() {
+  local quiet= fetch=1 opt
+  for opt in "$@"; do
+    case "$opt" in
+      -q) quiet=1 ;;
+      --no-fetch) fetch= ;;
+    esac
+  done
+  git rev-parse --git-dir >/dev/null 2>&1 || return 0
+  [ -n "$fetch" ] && git fetch --prune --quiet
+  git worktree prune
+
+  local base main_wt cur_wt merged gone
+  base=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)
+  main_wt=$(git worktree list --porcelain | awk 'NR==1{print $2}')
+  cur_wt=$(git rev-parse --show-toplevel)
+  merged=$(git branch --merged "$base" --format='%(refname:short)')
+  gone=$(git branch --format='%(refname:short) %(upstream:track)' | awk '$2=="[gone]"{print $1}')
+
+  local path branch
+  git worktree list --porcelain | awk '/^worktree /{p=$2} /^branch /{sub("refs/heads/","",$2); print p, $2}' |
+  while read -r path branch; do
+    { [ "$path" = "$main_wt" ] || [ "$path" = "$cur_wt" ]; } && continue
+    printf '%s\n%s\n' "$merged" "$gone" | grep -qxF "$branch" || continue
+    if git worktree remove "$path" 2>/dev/null; then
+      git branch -D "$branch" >/dev/null
+      [ -n "$quiet" ] || echo "removed: $path ($branch)"
+    else
+      [ -n "$quiet" ] || echo "skip (未コミット変更あり): $path ($branch)"
+    fi
+  done
+}
+wt() {
+  local dir
+  wt-clean -q --no-fetch
+  dir=$(git worktree list | peco | awk '{print $1}')
+  [ -n "$dir" ] && cd "$dir"
+}
 # aws
 alias awsenv='export AWS_DEFAULT_PROFILE=$(aws configure list-profiles | peco)'
 alias awslogin='awsenv && aws sso login'
