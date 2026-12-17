@@ -14,5 +14,5 @@ ec2ls() {
   _aws_use_account "$@" || return
   _ec2_list "$(_aws_region)"
 }
-# ec2ls の一覧から peco で選んだインスタンスのプライベート IP に ssh
-alias ec2ssh='ssh $(ec2ls | peco | awk "{print \$(NF-1)}")'
+# ec2ls の一覧から peco で選んだインスタンスのパブリック IP に ssh
+alias ec2ssh='ssh $(ec2ls | peco | awk "{print \$NF}")'
