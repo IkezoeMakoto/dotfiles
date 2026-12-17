@@ -129,15 +129,29 @@ wt-clean() {
     fi
   done
 }
+# worktree を選んで破棄（未マージでも削除）
+wt-rm() {
+  local line path branch
+  line=$(git worktree list | sed 1d | peco) || return
+  [ -z "$line" ] && return
+  path=$(echo "$line" | awk '{print $1}')
+  branch=$(echo "$line" | sed -n 's/.*\[\(.*\)\]$/\1/p')
+  printf 'remove %s (%s)? [y/N] ' "$path" "$branch"
+  read -r ans
+  [ "$ans" = y ] || return
+  git worktree remove --force "$path" && [ -n "$branch" ] && git branch -D "$branch"
+}
 wt() {
   local dir
   wt-clean -q --no-fetch
   dir=$(git worktree list | peco | awk '{print $1}')
   [ -n "$dir" ] && cd "$dir"
 }
-# aws
-alias awsenv='export AWS_DEFAULT_PROFILE=$(aws configure list-profiles | peco)'
-alias awslogin='awsenv && aws sso login'
+# 機能ごとの関数群（aws / ssm など）を ~/.bashrc.d から読み込む
+for _f in ~/.bashrc.d/*.bash; do
+  [ -r "$_f" ] && . "$_f"
+done
+unset _f
 
 #########################################
 # PS1
